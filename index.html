@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en" x-data="todoApp()" x-init="init()" :class="{ 'dark': false }">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlowTask · Tailwind + Alpine Todo</title>
+  <meta name="description" content="A polished todo list built with Tailwind CSS and Alpine.js featuring an animated blue sidebar." />
+
+  <!-- Tailwind CSS (CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'],
+          },
+          colors: {
+            brand: {
+              50: '#eff6ff', 100: '#dbeafe', 200: '#bfdbfe', 300: '#93c5fd',
+              400: '#60a5fa', 500: '#3b82f6', 600: '#2563eb', 700: '#1d4ed8',
+              800: '#1e40af', 900: '#1e3a8a', 950: '#172554',
+            },
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Inter font -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ---------- Animated blue sidebar ---------- */
+    .sidebar-bg {
+      background: linear-gradient(135deg, #172554 0%, #1e3a8a 25%, #1d4ed8 50%, #2563eb 75%, #1e40af 100%);
+      background-size: 400% 400%;
+      animation: blueFlow 14s ease infinite;
+    }
+    @keyframes blueFlow {
+      0%   { background-position: 0% 50%; }
+      50%  { background-position: 100% 50%; }
+      100% { background-position: 0% 50%; }
+    }
+
+    /* Floating glow orbs inside the sidebar */
+    .orb {
+      position: absolute;
+      border-radius: 9999px;
+      filter: blur(28px);
+      opacity: 0.55;
+      pointer-events: none;
+      mix-blend-mode: screen;
+    }
+    .orb-1 { width: 220px; height: 220px; background: #60a5fa; top: -40px; left: -60px; animation: float1 12s ease-in-out infinite; }
+    .orb-2 { width: 180px; height: 180px; background: #38bdf8; bottom: 40px; right: -50px; animation: float2 16s ease-in-out infinite; }
+    .orb-3 { width: 140px; height: 140px; background: #818cf8; top: 45%; left: 30%; animation: float3 18s ease-in-out infinite; }
+    @keyframes float1 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(40px,60px) scale(1.15); } }
+    @keyframes float2 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(-50px,-40px) scale(1.2); } }
+    @keyframes float3 { 0%,100% { transform: translate(0,0) scale(1); } 50% { transform: translate(30px,-50px) scale(0.85); } }
+
+    /* Nav item shimmer + active indicator */
+    .nav-item { position: relative; overflow: hidden; }
+    .nav-item::before {
+      content: "";
+      position: absolute; inset: 0;
+      background: linear-gradient(120deg, transparent 0%, rgba(255,255,255,0.18) 50%, transparent 100%);
+      transform: translateX(-120%);
+      transition: transform 0.6s ease;
+    }
+    .nav-item:hover::before { transform: translateX(120%); }
+    .nav-item .indicator {
+      position: absolute; left: 0; top: 50%; transform: translateY(-50%);
+      width: 4px; height: 0; border-radius: 9999px;
+      background: #fff; box-shadow: 0 0 12px 2px rgba(147,197,253,0.9);
+      transition: height 0.25s ease;
+    }
+    .nav-item.active .indicator,
+    .nav-item:hover .indicator { height: 60%; }
+
+    /* Animated brand pulse ring */
+    .pulse-ring { animation: pulseRing 2.6s cubic-bezier(0.4,0,0.6,1) infinite; }
+    @keyframes pulseRing {
+      0%   { box-shadow: 0 0 0 0 rgba(96,165,250,0.55); }
+      70%  { box-shadow: 0 0 0 14px rgba(96,165,250,0); }
+      100% { box-shadow: 0 0 0 0 rgba(96,165,250,0); }
+    }
+
+    /* Todo item enter/leave */
+    [x-cloak] { display: none !important; }
+    .task-enter { animation: taskIn 0.35s cubic-bezier(0.16,1,0.3,1); }
+    @keyframes taskIn { from { opacity: 0; transform: translateY(-8px) scale(0.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+
+    /* Custom checkbox tick */
+    .tick { stroke-dasharray: 22; stroke-dashoffset: 22; transition: stroke-dashoffset 0.3s ease; }
+    .done .tick { stroke-dashoffset: 0; }
+
+    /* progress bar */
+    .progress-fill { transition: width 0.5s cubic-bezier(0.16,1,0.3,1); }
+
+    ::-webkit-scrollbar { width: 8px; }
+    ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+  </style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 font-sans antialiased">
+  <div class="flex min-h-screen">
+
+    <!-- ===================== SIDEBAR ===================== -->
+    <aside
+      class="sidebar-bg relative shrink-0 text-white transition-all duration-300 ease-in-out flex flex-col"
+      :class="sidebarOpen ? 'w-64' : 'w-20'">
+
+      <!-- glow orbs -->
+      <div class="orb orb-1"></div>
+      <div class="orb orb-2"></div>
+      <div class="orb orb-3"></div>
+
+      <!-- brand -->
+      <div class="relative z-10 flex items-center gap-3 px-5 h-20 border-b border-white/10">
+        <div class="pulse-ring grid place-items-center w-10 h-10 rounded-xl bg-white/15 backdrop-blur shrink-0">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 11l3 3L22 4" /><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+          </svg>
+        </div>
+        <div x-show="sidebarOpen" x-transition.opacity class="overflow-hidden">
+          <p class="font-extrabold text-lg leading-none tracking-tight">FlowTask</p>
+          <p class="text-[11px] text-blue-200/80 mt-1">Tailwind × Alpine</p>
+        </div>
+      </div>
+
+      <!-- nav -->
+      <nav class="relative z-10 flex-1 px-3 py-5 space-y-1">
+        <template x-for="item in filters" :key="item.id">
+          <button
+            @click="filter = item.id"
+            class="nav-item group w-full flex items-center gap-3 rounded-xl px-3 py-3 text-sm font-medium text-blue-50/90 hover:bg-white/10 transition"
+            :class="{ 'active bg-white/15 text-white shadow-lg shadow-blue-950/30': filter === item.id }">
+            <span class="indicator"></span>
+            <span class="grid place-items-center w-6 h-6 shrink-0" x-html="item.icon"></span>
+            <span x-show="sidebarOpen" x-transition.opacity class="flex-1 text-left" x-text="item.label"></span>
+            <span x-show="sidebarOpen"
+                  class="text-xs px-2 py-0.5 rounded-full bg-white/15 text-blue-50"
+                  x-text="countFor(item.id)"></span>
+          </button>
+        </template>
+      </nav>
+
+      <!-- progress card -->
+      <div x-show="sidebarOpen" x-transition class="relative z-10 mx-3 mb-3 rounded-2xl bg-white/10 backdrop-blur p-4 border border-white/10">
+        <div class="flex items-center justify-between text-xs text-blue-100 mb-2">
+          <span>Progress</span>
+          <span x-text="progress + '%'"></span>
+        </div>
+        <div class="h-2 rounded-full bg-blue-950/40 overflow-hidden">
+          <div class="progress-fill h-full rounded-full bg-gradient-to-r from-sky-300 to-blue-100" :style="`width:${progress}%`"></div>
+        </div>
+        <p class="mt-2 text-[11px] text-blue-200/80">
+          <span x-text="completedCount"></span> of <span x-text="todos.length"></span> done
+        </p>
+      </div>
+
+      <!-- collapse toggle -->
+      <div class="relative z-10 px-3 pb-5">
+        <button @click="sidebarOpen = !sidebarOpen"
+          class="w-full flex items-center justify-center gap-2 rounded-xl px-3 py-2.5 text-sm font-medium bg-white/10 hover:bg-white/20 transition">
+          <svg class="w-5 h-5 transition-transform duration-300" :class="!sidebarOpen && 'rotate-180'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="15 18 9 12 15 6" />
+          </svg>
+          <span x-show="sidebarOpen" x-transition.opacity>Collapse</span>
+        </button>
+      </div>
+    </aside>
+
+    <!-- ===================== MAIN ===================== -->
+    <main class="flex-1 flex flex-col min-w-0">
+      <!-- header -->
+      <header class="bg-white/80 backdrop-blur border-b border-slate-200 px-6 md:px-10 py-6">
+        <h1 class="text-2xl md:text-3xl font-extrabold tracking-tight text-slate-900">
+          <span x-text="activeFilterLabel"></span>
+        </h1>
+        <p class="text-slate-500 text-sm mt-1">
+          <span x-text="remainingCount"></span> task<span x-show="remainingCount !== 1">s</span> remaining ·
+          <span x-text="formatDate()"></span>
+        </p>
+      </header>
+
+      <!-- content -->
+      <section class="flex-1 px-6 md:px-10 py-8">
+        <div class="max-w-2xl mx-auto">
+
+          <!-- add form -->
+          <form @submit.prevent="addTodo()"
+            class="flex items-center gap-2 bg-white rounded-2xl shadow-sm ring-1 ring-slate-200 p-2 focus-within:ring-2 focus-within:ring-brand-400 transition">
+            <span class="grid place-items-center w-10 h-10 rounded-xl bg-brand-50 text-brand-600 shrink-0">
+              <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+            </span>
+            <input x-model="newTask" type="text" placeholder="Add a new task and press Enter…"
+              class="flex-1 bg-transparent outline-none text-slate-800 placeholder-slate-400 px-1" />
+            <button type="submit"
+              class="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-700 active:scale-95 text-white text-sm font-semibold transition shadow-sm shadow-brand-600/30">
+              Add
+            </button>
+          </form>
+
+          <!-- list -->
+          <ul class="mt-6 space-y-2.5">
+            <template x-for="todo in filteredTodos" :key="todo.id">
+              <li class="task-enter group flex items-center gap-3 bg-white rounded-2xl ring-1 ring-slate-200 px-4 py-3.5 hover:ring-brand-300 hover:shadow-md transition"
+                  :class="todo.done && 'done'">
+                <!-- checkbox -->
+                <button @click="toggle(todo)"
+                  class="grid place-items-center w-6 h-6 rounded-lg border-2 shrink-0 transition"
+                  :class="todo.done ? 'bg-brand-600 border-brand-600' : 'border-slate-300 hover:border-brand-400'">
+                  <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline class="tick" points="20 6 9 17 4 12" />
+                  </svg>
+                </button>
+                <!-- text -->
+                <span class="flex-1 text-slate-700 transition"
+                  :class="todo.done && 'line-through text-slate-400'"
+                  x-text="todo.text"></span>
+                <!-- delete -->
+                <button @click="remove(todo)"
+                  class="opacity-0 group-hover:opacity-100 text-slate-400 hover:text-red-500 transition p-1.5 rounded-lg hover:bg-red-50">
+                  <svg class="w-4.5 h-4.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+                  </svg>
+                </button>
+              </li>
+            </template>
+          </ul>
+
+          <!-- empty state -->
+          <div x-show="filteredTodos.length === 0" x-cloak x-transition
+            class="mt-10 text-center py-14 rounded-2xl border-2 border-dashed border-slate-200">
+            <div class="mx-auto w-14 h-14 grid place-items-center rounded-2xl bg-brand-50 text-brand-500 mb-4">
+              <svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+            </div>
+            <p class="text-slate-600 font-semibold" x-text="emptyTitle"></p>
+            <p class="text-slate-400 text-sm mt-1">Add a task above to get started.</p>
+          </div>
+
+          <!-- footer actions -->
+          <div x-show="todos.length" class="mt-6 flex items-center justify-between text-sm text-slate-500">
+            <span><span x-text="remainingCount"></span> item<span x-show="remainingCount !== 1">s</span> left</span>
+            <button @click="clearCompleted()" x-show="completedCount"
+              class="font-medium text-slate-500 hover:text-red-500 transition">
+              Clear completed (<span x-text="completedCount"></span>)
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="px-6 md:px-10 py-5 text-center text-xs text-slate-400 border-t border-slate-200">
+        Built with <span class="font-semibold text-brand-600">Tailwind CSS</span> +
+        <span class="font-semibold text-brand-600">Alpine.js</span> · Data saved locally in your browser
+      </footer>
+    </main>
+  </div>
+
+  <!-- Alpine.js (CDN) -->
+  <script src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js" defer></script>
+  <script>
+    function todoApp() {
+      const ICONS = {
+        all: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>`,
+        active: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15 14"/></svg>`,
+        completed: `<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg>`,
+      };
+      return {
+        sidebarOpen: true,
+        filter: 'all',
+        newTask: '',
+        todos: [],
+        filters: [
+          { id: 'all', label: 'All Tasks', icon: ICONS.all },
+          { id: 'active', label: 'Active', icon: ICONS.active },
+          { id: 'completed', label: 'Completed', icon: ICONS.completed },
+        ],
+
+        init() {
+          try {
+            this.todos = JSON.parse(localStorage.getItem('flowtask.todos')) || [];
+          } catch (e) {
+            this.todos = [];
+          }
+          if (this.todos.length === 0) {
+            this.todos = [
+              { id: 1, text: 'Try the animated blue sidebar', done: false },
+              { id: 2, text: 'Add your own task above', done: false },
+              { id: 3, text: 'Mark a task as complete', done: true },
+            ];
+          }
+          this.$watch('todos', () => this.persist(), { deep: true });
+        },
+
+        persist() {
+          localStorage.setItem('flowtask.todos', JSON.stringify(this.todos));
+        },
+
+        addTodo() {
+          const text = this.newTask.trim();
+          if (!text) return;
+          this.todos.unshift({ id: Date.now(), text, done: false });
+          this.newTask = '';
+        },
+        toggle(todo) { todo.done = !todo.done; },
+        remove(todo) { this.todos = this.todos.filter(t => t.id !== todo.id); },
+        clearCompleted() { this.todos = this.todos.filter(t => !t.done); },
+
+        get filteredTodos() {
+          if (this.filter === 'active') return this.todos.filter(t => !t.done);
+          if (this.filter === 'completed') return this.todos.filter(t => t.done);
+          return this.todos;
+        },
+        countFor(id) {
+          if (id === 'active') return this.todos.filter(t => !t.done).length;
+          if (id === 'completed') return this.todos.filter(t => t.done).length;
+          return this.todos.length;
+        },
+        get completedCount() { return this.todos.filter(t => t.done).length; },
+        get remainingCount() { return this.todos.filter(t => !t.done).length; },
+        get progress() {
+          if (!this.todos.length) return 0;
+          return Math.round((this.completedCount / this.todos.length) * 100);
+        },
+        get activeFilterLabel() {
+          return (this.filters.find(f => f.id === this.filter) || {}).label || 'Tasks';
+        },
+        get emptyTitle() {
+          if (this.filter === 'completed') return 'No completed tasks yet';
+          if (this.filter === 'active') return 'All caught up!';
+          return 'Your list is empty';
+        },
+        formatDate() {
+          return new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+        },
+      };
+    }
+  </script>
+</body>
+</html>
